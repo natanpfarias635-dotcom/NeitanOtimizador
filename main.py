@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 NeitanOtimizador - Ponto de Entrada Principal
-Verifica privilégios e inicializa a interface gráfica Vermelho & Preto.
+Verifica privilégios e inicializa a interface gráfica Noite Âmbar (Alto Contraste WCAG AAA).
 """
 
 import ctypes

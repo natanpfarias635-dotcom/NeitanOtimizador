@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-NeitanOtimizador - Componentes Visuais CustomTkinter (Tema Vermelho & Preto)
+NeitanOtimizador - Componentes Visuais CustomTkinter (Tema Noite Âmbar / Alto Contraste AAA)
 """
 
 from typing import Callable, List, Tuple
@@ -10,7 +10,7 @@ from src.theme import COLORS, FONTS
 
 
 class PageHeader(ctk.CTkFrame):
-    """Cabeçalho padrão das páginas no estilo OtimizePC, porém na paleta Vermelho & Preto."""
+    """Cabeçalho padrão das páginas na paleta Noite Âmbar (Alto Contraste AAA)."""
 
     def __init__(self, master, icon_text: str, kicker: str, title: str, subtitle: str, right_badge_text: str = "100% LIBERADO · PRO"):
         super().__init__(master, fg_color="transparent")
@@ -18,12 +18,12 @@ class PageHeader(ctk.CTkFrame):
 
         icon_box = ctk.CTkFrame(
             self,
-            width=46,
-            height=46,
+            width=48,
+            height=48,
             corner_radius=12,
-            fg_color=COLORS["red_muted_bg"],
+            fg_color=COLORS["accent_muted_bg"],
             border_width=1,
-            border_color=COLORS["red_border"],
+            border_color=COLORS["accent_border"],
         )
         icon_box.grid(row=0, column=0, rowspan=2, padx=(0, 14), pady=2, sticky="n")
         icon_box.grid_propagate(False)
@@ -31,7 +31,7 @@ class PageHeader(ctk.CTkFrame):
             icon_box,
             text=icon_text,
             font=("Segoe UI Emoji", 20, "bold"),
-            text_color=COLORS["red_bright"],
+            text_color=COLORS["accent_bright"],
         ).place(relx=0.5, rely=0.5, anchor="center")
 
         text_frame = ctk.CTkFrame(self, fg_color="transparent")
@@ -41,7 +41,7 @@ class PageHeader(ctk.CTkFrame):
             text_frame,
             text=kicker.upper(),
             font=FONTS["kicker"],
-            text_color=COLORS["red_bright"],
+            text_color=COLORS["accent_bright"],
             anchor="w",
         ).pack(fill="x")
 
@@ -64,22 +64,22 @@ class PageHeader(ctk.CTkFrame):
         if right_badge_text:
             badge = ctk.CTkFrame(
                 self,
-                fg_color=COLORS["red_dark"],
+                fg_color=COLORS["accent_dark"],
                 border_width=1,
-                border_color=COLORS["red_primary"],
+                border_color=COLORS["accent_primary"],
                 corner_radius=999,
             )
             badge.grid(row=0, column=2, padx=(10, 0), sticky="ne")
             ctk.CTkLabel(
                 badge,
                 text=right_badge_text,
-                font=("Segoe UI", 10, "bold"),
-                text_color=COLORS["red_bright"],
-            ).pack(padx=12, pady=4)
+                font=("Segoe UI", 11, "bold"),
+                text_color=COLORS["badge_text"],
+            ).pack(padx=12, pady=5)
 
 
 class SubTabBar(ctk.CTkFrame):
-    """Barra de sub-abas horizontal com destaque em vermelho carmesim."""
+    """Barra de sub-abas horizontal com destaque em âmbar dourado de alto contraste."""
 
     def __init__(self, master, tabs: List[Tuple[str, str]], on_select: Callable[[str], None], initial: str = ""):
         super().__init__(
@@ -98,7 +98,7 @@ class SubTabBar(ctk.CTkFrame):
             btn = ctk.CTkButton(
                 self,
                 text=label,
-                height=34,
+                height=36,
                 corner_radius=8,
                 font=FONTS["body_bold"],
                 command=lambda tid=tab_id: self.select(tid),
@@ -117,9 +117,9 @@ class SubTabBar(ctk.CTkFrame):
         for tid, btn in self.buttons.items():
             if tid == self.active_id:
                 btn.configure(
-                    fg_color=COLORS["red_primary"],
-                    hover_color=COLORS["red_hover"],
-                    text_color=COLORS["text_primary"],
+                    fg_color=COLORS["accent_primary"],
+                    hover_color=COLORS["accent_hover"],
+                    text_color=COLORS["accent_text"],
                 )
             else:
                 btn.configure(
@@ -130,7 +130,7 @@ class SubTabBar(ctk.CTkFrame):
 
 
 class MetricCard(ctk.CTkFrame):
-    """Card de métrica ao vivo com barra de progresso em vermelho/preto."""
+    """Card de métrica ao vivo com barra de progresso em âmbar dourado e grafite."""
 
     def __init__(self, master, title: str, initial_value: str = "0%", subtitle: str = ""):
         super().__init__(
@@ -159,10 +159,10 @@ class MetricCard(ctk.CTkFrame):
 
         self.progress = ctk.CTkProgressBar(
             self,
-            height=7,
+            height=8,
             corner_radius=99,
             fg_color=COLORS["bg_surface"],
-            progress_color=COLORS["red_primary"],
+            progress_color=COLORS["accent_primary"],
         )
         self.progress.pack(fill="x", padx=16, pady=(0, 8))
         self.progress.set(0.0)

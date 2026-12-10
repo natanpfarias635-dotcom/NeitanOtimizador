@@ -65,7 +65,7 @@ PROFILES: List[Dict[str, Any]] = [
     {
         "id": "neitan_ultra_red",
         "badge": "NEITAN EXTREME PRO",
-        "name": "Neitan Ultra Red (Desempenho Extremo)",
+        "name": "Neitan Ultra Âmbar (Desempenho Extremo)",
         "desc": "Aplica TODOS os ajustes de performance, visual, jogos, rede e privacidade simultaneamente.",
         "gain_estimate": "Performance máxima liberada em todas as camadas",
         "power_plan": "ultimate",

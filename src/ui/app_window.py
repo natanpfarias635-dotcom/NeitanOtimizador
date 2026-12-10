@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-NeitanOtimizador - Janela Principal CustomTkinter (Paleta Vermelho & Preto)
+NeitanOtimizador - Janela Principal CustomTkinter (Paleta Noite Âmbar · Alto Contraste WCAG AAA)
 Todas as funções do modelo OtimizePC 100% desbloqueadas.
 """
 
@@ -10,8 +10,9 @@ import threading
 from typing import Dict
 import customtkinter as ctk
 
-from src.theme import APP_NAME, APP_SUBTITLE, APP_VERSION, COLORS, FONTS
+from src.theme import APP_NAME, APP_SUBTITLE, APP_VERSION, COLORS, FONTS, GITHUB_REPO, GITHUB_RELEASES_URL
 from src.ui.components import MetricCard, PageHeader, SubTabBar
+from src.ui.prosettings_view import ProSettingsCS2Page
 from src.core.logger import logger
 from src.core.system_monitor import (
     get_hardware_summary,
@@ -70,11 +71,13 @@ from src.core.profiles_engine import (
     run_one_click_wizard,
 )
 from src.core.updates_scheduler import (
+    check_github_app_update,
     check_winget_updates,
     create_restore_point,
     delete_schedule,
     get_schedules,
     list_restore_points,
+    open_github_release_page,
     open_windows_restore_ui,
     save_schedule,
     upgrade_all_winget,
@@ -83,6 +86,12 @@ from src.core.updates_scheduler import (
 
 class NeitanOtimizadorApp(ctk.CTk):
     def __init__(self) -> None:
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Neitan.Otimizador.PRO.v2")
+        except Exception:
+            pass
+
         super().__init__()
         ctk.set_appearance_mode("dark")
 
@@ -91,13 +100,19 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.minsize(1040, 680)
         self.configure(fg_color=COLORS["bg_main"])
 
+        from pathlib import Path
+        import sys
+        self.assets_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent.parent)) / "assets"
         try:
-            from pathlib import Path
-            import sys
-            base_p = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent.parent))
-            ico_file = base_p / "assets" / "neitan_icon.ico"
+            ico_file = self.assets_dir / "neitan_icon.ico"
+            png_icon_file = self.assets_dir / "neitan_app_icon.png"
             if ico_file.exists():
                 self.iconbitmap(str(ico_file))
+                self.after(200, lambda: self.iconbitmap(str(ico_file)))
+            if png_icon_file.exists():
+                from PIL import Image, ImageTk
+                self._window_icon_photo = ImageTk.PhotoImage(Image.open(png_icon_file))
+                self.wm_iconphoto(True, self._window_icon_photo)
         except Exception:
             pass
 
@@ -107,6 +122,8 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.cleanup_size_labels: Dict[str, ctk.CTkLabel] = {}
         self.nav_buttons: Dict[str, ctk.CTkButton] = {}
         self.current_page = "painel"
+        self._prosettings_group = "top5"
+        self._prosettings_slug = ""
 
         self._build_layout()
         self.show_page("painel")
@@ -126,10 +143,10 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        # ==================== SIDEBAR (PRETO & VERMELHO) ====================
+        # ==================== SIDEBAR (NOITE ÂMBAR AAA) ====================
         self.sidebar = ctk.CTkFrame(
             self,
-            width=245,
+            width=250,
             corner_radius=0,
             fg_color=COLORS["bg_sidebar"],
             border_width=1,
@@ -138,42 +155,63 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
 
-        # Logo / Brand Header
+        # Logo / Brand Header (Arte Oficial Neitan Otimizador — Noite Âmbar)
         brand_frame = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        brand_frame.pack(fill="x", padx=16, pady=(18, 12))
+        brand_frame.pack(fill="x", padx=12, pady=(14, 10))
 
-        logo_badge = ctk.CTkFrame(
-            brand_frame,
-            width=38,
-            height=38,
-            corner_radius=10,
-            fg_color=COLORS["red_primary"],
-        )
-        logo_badge.pack(side="left", padx=(0, 10))
-        logo_badge.pack_propagate(False)
-        ctk.CTkLabel(
-            logo_badge,
-            text="N",
-            font=("Segoe UI", 20, "bold"),
-            text_color="#FFFFFF",
-        ).place(relx=0.5, rely=0.5, anchor="center")
+        logo_loaded = False
+        try:
+            from PIL import Image
+            logo_file = self.assets_dir / "neitan_logo.png"
+            if logo_file.exists():
+                pil_logo = Image.open(logo_file)
+                self._sidebar_logo_img = ctk.CTkImage(
+                    light_image=pil_logo,
+                    dark_image=pil_logo,
+                    size=(222, 79),
+                )
+                ctk.CTkLabel(
+                    brand_frame,
+                    text="",
+                    image=self._sidebar_logo_img,
+                ).pack(anchor="center")
+                logo_loaded = True
+        except Exception:
+            pass
 
-        title_col = ctk.CTkFrame(brand_frame, fg_color="transparent")
-        title_col.pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(
-            title_col,
-            text="NEITAN",
-            font=("Segoe UI", 16, "bold"),
-            text_color=COLORS["text_primary"],
-            anchor="w",
-        ).pack(fill="x")
-        ctk.CTkLabel(
-            title_col,
-            text="OTIMIZADOR PRO",
-            font=("Segoe UI", 10, "bold"),
-            text_color=COLORS["red_bright"],
-            anchor="w",
-        ).pack(fill="x")
+        if not logo_loaded:
+            logo_badge = ctk.CTkFrame(
+                brand_frame,
+                width=40,
+                height=40,
+                corner_radius=10,
+                fg_color=COLORS["accent_primary"],
+            )
+            logo_badge.pack(side="left", padx=(0, 10))
+            logo_badge.pack_propagate(False)
+            ctk.CTkLabel(
+                logo_badge,
+                text="N",
+                font=("Segoe UI", 20, "bold"),
+                text_color=COLORS["accent_text"],
+            ).place(relx=0.5, rely=0.5, anchor="center")
+
+            title_col = ctk.CTkFrame(brand_frame, fg_color="transparent")
+            title_col.pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(
+                title_col,
+                text="NEITAN",
+                font=("Segoe UI", 17, "bold"),
+                text_color=COLORS["text_primary"],
+                anchor="w",
+            ).pack(fill="x")
+            ctk.CTkLabel(
+                title_col,
+                text="OTIMIZADOR PRO",
+                font=("Segoe UI", 11, "bold"),
+                text_color=COLORS["accent_bright"],
+                anchor="w",
+            ).pack(fill="x")
 
         # Botão Destaque: Otimizar em 1 Clique
         self.oneclick_btn = ctk.CTkButton(
@@ -181,9 +219,10 @@ class NeitanOtimizadorApp(ctk.CTk):
             text="⚡ Otimizar em 1 Clique",
             height=42,
             corner_radius=10,
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
-            text_color="#FFFFFF",
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
+            text_color_disabled=COLORS["accent_text_disabled"],
             font=("Segoe UI", 13, "bold"),
             command=self._trigger_one_click_wizard,
         )
@@ -196,6 +235,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             ("limpeza", "🧹  Limpeza Profunda"),
             ("otimizacoes", "🚀  Otimizações do Sistema"),
             ("jogos", "🎮  Jogos & Game Boost"),
+            ("prosettings", "🏆  ProSettings CS2"),
             ("rede", "🌐  Rede & Ping Gamer"),
             ("privacidade", "🛡️  Privacidade & Telemetria"),
             ("atualizacoes", "🔄  Atualizações & WinSAT"),
@@ -211,7 +251,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 nav_container,
                 text=label,
                 anchor="w",
-                height=37,
+                height=36,
                 corner_radius=8,
                 font=FONTS["body_bold"],
                 fg_color="transparent",
@@ -219,7 +259,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 text_color=COLORS["text_secondary"],
                 command=lambda pid=page_id: self.show_page(pid),
             )
-            btn.pack(fill="x", pady=2)
+            btn.pack(fill="x", pady=1)
             self.nav_buttons[page_id] = btn
 
         # Rodapé da Sidebar (Status Admin + Edição Desbloqueada)
@@ -228,7 +268,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             fg_color=COLORS["bg_card"],
             corner_radius=10,
             border_width=1,
-            border_color=COLORS["border_red"],
+            border_color=COLORS["border_accent"],
         )
         footer.pack(fill="x", padx=12, pady=14)
 
@@ -237,7 +277,7 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkLabel(
             footer,
             text=admin_txt,
-            font=("Segoe UI", 10, "bold"),
+            font=("Segoe UI", 11, "bold"),
             text_color=admin_col,
             anchor="w",
         ).pack(fill="x", padx=12, pady=(10, 2))
@@ -245,7 +285,7 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkLabel(
             footer,
             text="Licença: Vitalícia Desbloqueada\nSem limites · Todos os recursos PRO",
-            font=("Segoe UI", 10),
+            font=("Segoe UI", 11),
             text_color=COLORS["text_secondary"],
             justify="left",
             anchor="w",
@@ -260,7 +300,7 @@ class NeitanOtimizadorApp(ctk.CTk):
         # Barra de Notificação / Status no Topo
         self.status_banner = ctk.CTkFrame(
             self.main_wrapper,
-            height=36,
+            height=38,
             fg_color=COLORS["bg_surface"],
             corner_radius=0,
             border_width=1,
@@ -274,15 +314,15 @@ class NeitanOtimizadorApp(ctk.CTk):
             text_color=COLORS["text_secondary"],
             anchor="w",
         )
-        self.status_label.pack(side="left", padx=20, pady=6)
+        self.status_label.pack(side="left", padx=20, pady=7)
 
         # Container rolável onde as páginas são renderizadas
         self.page_scroll = ctk.CTkScrollableFrame(
             self.main_wrapper,
             fg_color=COLORS["bg_main"],
             corner_radius=0,
-            scrollbar_button_color=COLORS["red_dark"],
-            scrollbar_button_hover_color=COLORS["red_primary"],
+            scrollbar_button_color=COLORS["border"],
+            scrollbar_button_hover_color=COLORS["accent_primary"],
         )
         self.page_scroll.grid(row=1, column=0, sticky="nsew", padx=22, pady=16)
         self.page_scroll.grid_columnconfigure(0, weight=1)
@@ -292,12 +332,21 @@ class NeitanOtimizadorApp(ctk.CTk):
             "ok": COLORS["ok"],
             "warn": COLORS["warn"],
             "bad": COLORS["bad"],
-            "info": COLORS["red_bright"],
+            "info": COLORS["accent_bright"],
         }
         self.status_label.configure(text=message, text_color=color_map.get(tone, COLORS["text_primary"]))
 
     def _load_hardware_bg(self) -> None:
         self.hw_info = get_hardware_summary()
+        upd = check_github_app_update()
+        if upd.get("success") and upd.get("update_available"):
+            self.after(
+                0,
+                lambda: self.notify(
+                    f"🔥 Nova versão v{upd.get('latest_version')} disponível no GitHub! Acesse a aba 'Atualizações' para baixar.",
+                    "info",
+                ),
+            )
 
     def _update_live_monitor(self) -> None:
         if self.current_page == "painel" and hasattr(self, "cpu_card"):
@@ -340,10 +389,10 @@ class NeitanOtimizadorApp(ctk.CTk):
         for pid, btn in self.nav_buttons.items():
             if pid == page_id:
                 btn.configure(
-                    fg_color=COLORS["red_muted_bg"],
-                    text_color=COLORS["red_bright"],
+                    fg_color=COLORS["accent_muted_bg"],
+                    text_color=COLORS["nav_active_text"],
                     border_width=1,
-                    border_color=COLORS["red_primary"],
+                    border_color=COLORS["accent_primary"],
                 )
             else:
                 btn.configure(
@@ -352,6 +401,16 @@ class NeitanOtimizadorApp(ctk.CTk):
                     border_width=0,
                 )
 
+        # Preserva seleção atual da aba ProSettings CS2 ao trocar de página
+        if hasattr(self, "_prosettings_page_widget") and self._prosettings_page_widget is not None:
+            try:
+                if self._prosettings_page_widget.winfo_exists():
+                    self._prosettings_group = self._prosettings_page_widget.active_group
+                    self._prosettings_slug = self._prosettings_page_widget.selected_slug
+            except Exception:
+                pass
+            self._prosettings_page_widget = None
+
         self._clear_page()
         builders = {
             "painel": self._build_painel_page,
@@ -359,6 +418,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             "limpeza": self._build_limpeza_page,
             "otimizacoes": self._build_otimizacoes_page,
             "jogos": self._build_jogos_page,
+            "prosettings": self._build_prosettings_page,
             "rede": self._build_rede_page,
             "privacidade": self._build_privacidade_page,
             "atualizacoes": self._build_atualizacoes_page,
@@ -409,7 +469,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             fg_color=COLORS["bg_card_alt"],
             corner_radius=10,
             border_width=1,
-            border_color=COLORS["border_red"],
+            border_color=COLORS["border_accent"],
         )
         hw_bar.pack(fill="x", pady=(0, 14))
         self.hw_summary_lbl = ctk.CTkLabel(
@@ -458,14 +518,14 @@ class NeitanOtimizadorApp(ctk.CTk):
             fg_color=COLORS["bg_card"],
             corner_radius=12,
             border_width=1,
-            border_color=COLORS["red_border"],
+            border_color=COLORS["accent_border"],
         )
         health_card.grid(row=0, column=3, padx=(8, 0), sticky="nsew")
         ctk.CTkLabel(
             health_card,
             text="ÍNDICE DE SAÚDE",
             font=FONTS["kicker"],
-            text_color=COLORS["red_bright"],
+            text_color=COLORS["accent_bright"],
             anchor="w",
         ).pack(fill="x", padx=16, pady=(14, 2))
         self.health_score_lbl = ctk.CTkLabel(
@@ -504,7 +564,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             cta_card,
             text="CENTRAL DE AÇÃO RÁPIDA NEITAN",
             font=FONTS["kicker"],
-            text_color=COLORS["red_bright"],
+            text_color=COLORS["accent_bright"],
             anchor="w",
         ).pack(fill="x", padx=18, pady=(16, 4))
         ctk.CTkLabel(
@@ -530,8 +590,9 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             btn_bar,
             text="⚡ Otimizar Tudo em 1 Clique",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
             font=FONTS["body_bold"],
             height=38,
             command=self._trigger_one_click_wizard,
@@ -540,10 +601,11 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             btn_bar,
             text="🚀 Liberar Memória RAM Agora",
-            fg_color=COLORS["bg_surface"],
-            hover_color=COLORS["bg_card_hover"],
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
             border_width=1,
-            border_color=COLORS["red_border"],
+            border_color=COLORS["accent_border"],
             font=FONTS["body_bold"],
             height=38,
             command=self._quick_ram_flush,
@@ -552,8 +614,9 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             btn_bar,
             text="🎯 Escolher Perfil",
-            fg_color=COLORS["bg_surface"],
-            hover_color=COLORS["bg_card_hover"],
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
             border_width=1,
             border_color=COLORS["border"],
             font=FONTS["body_bold"],
@@ -579,7 +642,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             status_card,
             text="STATUS DAS OTIMIZAÇÕES",
             font=FONTS["kicker"],
-            text_color=COLORS["red_bright"],
+            text_color=COLORS["accent_bright"],
             anchor="w",
         ).pack(fill="x", padx=18, pady=(16, 6))
 
@@ -625,7 +688,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 fg_color=COLORS["bg_card"],
                 corner_radius=12,
                 border_width=1,
-                border_color=COLORS["red_border"] if prof["id"] in ("gamer_competitivo", "neitan_ultra_red") else COLORS["border"],
+                border_color=COLORS["accent_border"] if prof["id"] in ("gamer_competitivo", "neitan_ultra_red") else COLORS["border"],
             )
             card.pack(fill="x", pady=6)
 
@@ -635,12 +698,12 @@ class NeitanOtimizadorApp(ctk.CTk):
             badge = ctk.CTkLabel(
                 top,
                 text=prof["badge"],
-                font=("Segoe UI", 10, "bold"),
-                text_color=COLORS["red_bright"],
-                fg_color=COLORS["red_dark"],
+                font=("Segoe UI", 11, "bold"),
+                text_color=COLORS["badge_text"],
+                fg_color=COLORS["accent_dark"],
                 corner_radius=6,
                 padx=8,
-                pady=2,
+                pady=3,
             )
             badge.pack(side="left")
 
@@ -694,10 +757,11 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 body,
                 text="Aplicar Perfil →",
-                fg_color=COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["accent_primary"],
+                hover_color=COLORS["accent_hover"],
+                text_color=COLORS["accent_text"],
                 font=FONTS["body_bold"],
-                width=150,
+                width=155,
                 height=38,
                 command=lambda pid=prof["id"]: self._apply_selected_profile(pid),
             ).pack(side="right", padx=(16, 0))
@@ -755,11 +819,11 @@ class NeitanOtimizadorApp(ctk.CTk):
 
             basic_card = ctk.CTkFrame(cols, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border"])
             basic_card.grid(row=0, column=0, padx=(0, 6), sticky="nsew")
-            ctk.CTkLabel(basic_card, text="LIMPEZA BÁSICA (USO DIÁRIO)", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 8))
+            ctk.CTkLabel(basic_card, text="LIMPEZA BÁSICA (USO DIÁRIO)", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 8))
 
-            adv_card = ctk.CTkFrame(cols, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["red_border"])
+            adv_card = ctk.CTkFrame(cols, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["accent_border"])
             adv_card.grid(row=0, column=1, padx=(6, 0), sticky="nsew")
-            ctk.CTkLabel(adv_card, text="LIMPEZA AVANÇADA (PRO DESBLOQUEADO)", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 8))
+            ctk.CTkLabel(adv_card, text="LIMPEZA AVANÇADA (PRO DESBLOQUEADO)", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 8))
 
             self.cleanup_vars.clear()
             self.cleanup_size_labels.clear()
@@ -778,8 +842,10 @@ class NeitanOtimizadorApp(ctk.CTk):
                     variable=var,
                     font=FONTS["body_bold"],
                     text_color=COLORS["text_primary"],
-                    fg_color=COLORS["red_primary"],
-                    hover_color=COLORS["red_hover"],
+                    fg_color=COLORS["accent_primary"],
+                    hover_color=COLORS["accent_hover"],
+                    checkmark_color=COLORS["accent_text"],
+                    border_color=COLORS["border"],
                 )
                 chk.pack(side="top", anchor="w", padx=10, pady=(8, 2))
 
@@ -817,8 +883,9 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 action_bar,
                 text="🧹 Executar Limpeza Agora",
-                fg_color=COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["accent_primary"],
+                hover_color=COLORS["accent_hover"],
+                text_color=COLORS["accent_text"],
                 font=FONTS["body_bold"],
                 height=38,
                 command=self._execute_selected_cleanup,
@@ -827,9 +894,12 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 action_bar,
                 text="🔄 Recalcular Espaço",
-                fg_color=COLORS["bg_surface"],
-                hover_color=COLORS["bg_card_hover"],
-                font=FONTS["body"],
+                fg_color=COLORS["btn_secondary"],
+                hover_color=COLORS["btn_secondary_hover"],
+                text_color=COLORS["text_primary"],
+                border_width=1,
+                border_color=COLORS["border"],
+                font=FONTS["body_bold"],
                 height=38,
                 command=self._measure_cleanup_bg,
             ).pack(side="right", padx=(0, 8), pady=12)
@@ -854,7 +924,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             def _scan_large():
                 for w in res_frame.winfo_children():
                     w.destroy()
-                ctk.CTkLabel(res_frame, text="⏳ Escaneando pastas do usuário...", font=FONTS["body"]).pack(anchor="w")
+                ctk.CTkLabel(res_frame, text="⏳ Escaneando pastas do usuário...", font=FONTS["body"], text_color=COLORS["text_secondary"]).pack(anchor="w")
 
                 def _bg():
                     files = scan_large_files(min_size_mb=100)
@@ -866,20 +936,23 @@ class NeitanOtimizadorApp(ctk.CTk):
                 for w in res_frame.winfo_children():
                     w.destroy()
                 if not files:
-                    ctk.CTkLabel(res_frame, text="✓ Nenhum arquivo acima de 100 MB encontrado nas pastas de usuário.", text_color=COLORS["ok"]).pack(anchor="w")
+                    ctk.CTkLabel(res_frame, text="✓ Nenhum arquivo acima de 100 MB encontrado nas pastas de usuário.", font=FONTS["body"], text_color=COLORS["ok"]).pack(anchor="w")
                     return
                 for f in files[:25]:
                     r = ctk.CTkFrame(res_frame, fg_color=COLORS["bg_surface"], corner_radius=8)
                     r.pack(fill="x", pady=3)
-                    ctk.CTkLabel(r, text=f["size_str"], font=FONTS["mono"], text_color=COLORS["red_bright"], width=95).pack(side="left", padx=10, pady=6)
+                    ctk.CTkLabel(r, text=f["size_str"], font=FONTS["mono"], text_color=COLORS["accent_bright"], width=95).pack(side="left", padx=10, pady=6)
                     ctk.CTkLabel(r, text=f["path"], font=FONTS["small"], text_color=COLORS["text_primary"], anchor="w").pack(side="left", fill="x", expand=True, padx=6)
                     ctk.CTkButton(
                         r,
                         text="Abrir Pasta",
-                        width=90,
-                        height=26,
-                        fg_color=COLORS["bg_card"],
-                        hover_color=COLORS["red_primary"],
+                        width=96,
+                        height=28,
+                        fg_color=COLORS["btn_secondary"],
+                        hover_color=COLORS["btn_secondary_hover"],
+                        text_color=COLORS["text_primary"],
+                        border_width=1,
+                        border_color=COLORS["border"],
                         font=FONTS["small"],
                         command=lambda p=f["path"]: subprocess.Popen(["explorer", "/select,", p]),
                     ).pack(side="right", padx=8, pady=4)
@@ -887,8 +960,10 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 top,
                 text="🔍 Escanear Arquivos Grandes",
-                fg_color=COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["accent_primary"],
+                hover_color=COLORS["accent_hover"],
+                text_color=COLORS["accent_text"],
+                font=FONTS["body_bold"],
                 command=_scan_large,
             ).pack(side="right")
 
@@ -910,7 +985,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             def _scan_dups():
                 for w in res_frame.winfo_children():
                     w.destroy()
-                ctk.CTkLabel(res_frame, text="⏳ Comparando hashes SHA-256...", font=FONTS["body"]).pack(anchor="w")
+                ctk.CTkLabel(res_frame, text="⏳ Comparando hashes SHA-256...", font=FONTS["body"], text_color=COLORS["text_secondary"]).pack(anchor="w")
 
                 def _bg():
                     groups = scan_duplicate_files(min_size_mb=5)
@@ -922,7 +997,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 for w in res_frame.winfo_children():
                     w.destroy()
                 if not groups:
-                    ctk.CTkLabel(res_frame, text="✓ Nenhum arquivo duplicado (> 5 MB) encontrado.", text_color=COLORS["ok"]).pack(anchor="w")
+                    ctk.CTkLabel(res_frame, text="✓ Nenhum arquivo duplicado (> 5 MB) encontrado.", font=FONTS["body"], text_color=COLORS["ok"]).pack(anchor="w")
                     return
                 for g in groups[:15]:
                     box = ctk.CTkFrame(res_frame, fg_color=COLORS["bg_surface"], corner_radius=8)
@@ -931,7 +1006,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                         box,
                         text=f"Grupo Hash {g['hash']} · {g['count']} cópias ({g['size_each']} cada) · Desperdício: {g['wasted_str']}",
                         font=FONTS["body_bold"],
-                        text_color=COLORS["red_bright"],
+                        text_color=COLORS["accent_bright"],
                         anchor="w",
                     ).pack(fill="x", padx=12, pady=(8, 4))
                     for fp in g["files"]:
@@ -940,8 +1015,10 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 top,
                 text="🔍 Buscar Duplicados",
-                fg_color=COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["accent_primary"],
+                hover_color=COLORS["accent_hover"],
+                text_color=COLORS["accent_text"],
+                font=FONTS["body_bold"],
                 command=_scan_dups,
             ).pack(side="right")
 
@@ -1027,15 +1104,19 @@ class NeitanOtimizadorApp(ctk.CTk):
 
                 status_txt = "✓ APLICADO" if is_on else "PADRÃO"
                 status_col = COLORS["ok"] if is_on else COLORS["text_muted"]
-                ctk.CTkLabel(row, text=status_txt, font=("Segoe UI", 10, "bold"), text_color=status_col).pack(side="left", padx=10)
+                ctk.CTkLabel(row, text=status_txt, font=("Segoe UI", 11, "bold"), text_color=status_col).pack(side="left", padx=10)
 
                 ctk.CTkButton(
                     row,
                     text="Reverter" if is_on else "Aplicar",
-                    width=100,
-                    height=32,
-                    fg_color=COLORS["bg_surface"] if is_on else COLORS["red_primary"],
-                    hover_color=COLORS["red_hover"],
+                    width=105,
+                    height=34,
+                    fg_color=COLORS["btn_secondary"] if is_on else COLORS["accent_primary"],
+                    hover_color=COLORS["btn_secondary_hover"] if is_on else COLORS["accent_hover"],
+                    text_color=COLORS["text_primary"] if is_on else COLORS["accent_text"],
+                    border_width=1 if is_on else 0,
+                    border_color=COLORS["border"],
+                    font=FONTS["body_bold"],
                     command=lambda tid=tweak["id"], state=not is_on: self._toggle_visual_tweak(tid, state),
                 ).pack(side="right", padx=16, pady=12)
 
@@ -1052,15 +1133,19 @@ class NeitanOtimizadorApp(ctk.CTk):
                 ctk.CTkLabel(info, text=f"{svc['desc']}  ·  Risco: {svc['risk']}", font=FONTS["small"], text_color=COLORS["text_secondary"], anchor="w").pack(fill="x")
 
                 badge_col = COLORS["warn"] if running else COLORS["ok"]
-                ctk.CTkLabel(row, text="EM EXECUÇÃO" if running else "PARADO / OTIMIZADO", font=("Segoe UI", 10, "bold"), text_color=badge_col).pack(side="left", padx=12)
+                ctk.CTkLabel(row, text="EM EXECUÇÃO" if running else "PARADO / OTIMIZADO", font=("Segoe UI", 11, "bold"), text_color=badge_col).pack(side="left", padx=12)
 
                 ctk.CTkButton(
                     row,
                     text="Desativar" if running else "Reativar",
-                    width=105,
-                    height=32,
-                    fg_color=COLORS["red_primary"] if running else COLORS["bg_surface"],
-                    hover_color=COLORS["red_hover"],
+                    width=110,
+                    height=34,
+                    fg_color=COLORS["accent_primary"] if running else COLORS["btn_secondary"],
+                    hover_color=COLORS["accent_hover"] if running else COLORS["btn_secondary_hover"],
+                    text_color=COLORS["accent_text"] if running else COLORS["text_primary"],
+                    border_width=0 if running else 1,
+                    border_color=COLORS["border"],
+                    font=FONTS["body_bold"],
                     command=lambda sname=svc["name"], dis=running: self._handle_service_toggle(sname, dis),
                 ).pack(side="right", padx=16, pady=10)
 
@@ -1078,11 +1163,11 @@ class NeitanOtimizadorApp(ctk.CTk):
                     fg_color=COLORS["bg_card_alt"] if plan["id"] == "ultimate" else COLORS["bg_card"],
                     corner_radius=12,
                     border_width=2 if is_active else 1,
-                    border_color=COLORS["red_primary"] if is_active else COLORS["border"],
+                    border_color=COLORS["accent_primary"] if is_active else COLORS["border"],
                 )
                 card.grid(row=0, column=idx, padx=6, sticky="nsew")
 
-                ctk.CTkLabel(card, text=plan["badge"], font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+                ctk.CTkLabel(card, text=plan["badge"], font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 4))
                 ctk.CTkLabel(card, text=plan["name"], font=FONTS["title_sm"], text_color=COLORS["text_primary"], wraplength=210, justify="left", anchor="w").pack(fill="x", padx=16, pady=(0, 6))
                 ctk.CTkLabel(card, text=plan["desc"], font=FONTS["small"], text_color=COLORS["text_secondary"], wraplength=210, justify="left", anchor="w").pack(fill="x", padx=16, pady=(0, 14))
 
@@ -1090,15 +1175,20 @@ class NeitanOtimizadorApp(ctk.CTk):
                     card,
                     text="✓ Plano Ativo" if is_active else "Ativar Plano",
                     state="disabled" if is_active else "normal",
-                    fg_color=COLORS["ok_bg"] if is_active else COLORS["red_primary"],
-                    hover_color=COLORS["red_hover"],
+                    fg_color=COLORS["ok_bg"] if is_active else COLORS["accent_primary"],
+                    hover_color=COLORS["ok_hover"] if is_active else COLORS["accent_hover"],
+                    text_color=COLORS["ok_text"] if is_active else COLORS["accent_text"],
+                    text_color_disabled=COLORS["ok_text"],
+                    border_width=1 if is_active else 0,
+                    border_color=COLORS["ok"],
+                    font=FONTS["body_bold"],
                     command=lambda pid=plan["id"]: self._handle_power_plan(pid),
                 ).pack(fill="x", padx=16, pady=(0, 16))
 
         elif tab_id == "startup":
             items = list_startup_items()
             if not items:
-                ctk.CTkLabel(self.otim_content, text="Nenhum programa extra encontrado nas chaves Run de inicialização.", font=FONTS["body"]).pack(pady=20)
+                ctk.CTkLabel(self.otim_content, text="Nenhum programa extra encontrado nas chaves Run de inicialização.", font=FONTS["body"], text_color=COLORS["text_secondary"]).pack(pady=20)
             for it in items:
                 row = ctk.CTkFrame(self.otim_content, fg_color=COLORS["bg_card"], corner_radius=10, border_width=1, border_color=COLORS["border"])
                 row.pack(fill="x", pady=4)
@@ -1109,10 +1199,14 @@ class NeitanOtimizadorApp(ctk.CTk):
                 ctk.CTkButton(
                     row,
                     text="Remover do Boot",
-                    width=130,
-                    height=32,
-                    fg_color=COLORS["red_primary"],
-                    hover_color=COLORS["red_hover"],
+                    width=140,
+                    height=34,
+                    fg_color=COLORS["bad_bg"],
+                    hover_color=COLORS["bad_hover"],
+                    text_color=COLORS["bad_text"],
+                    border_width=1,
+                    border_color=COLORS["bad"],
+                    font=FONTS["body_bold"],
                     command=lambda n=it["name"], h=it["hive"]: self._handle_remove_startup(n, h),
                 ).pack(side="right", padx=16, pady=10)
 
@@ -1127,10 +1221,13 @@ class NeitanOtimizadorApp(ctk.CTk):
                     ctk.CTkButton(
                         row,
                         text="Desinstalar",
-                        width=95,
-                        height=28,
-                        fg_color=COLORS["bg_surface"],
-                        hover_color=COLORS["red_primary"],
+                        width=105,
+                        height=30,
+                        fg_color=COLORS["btn_secondary"],
+                        hover_color=COLORS["bad_hover"],
+                        text_color=COLORS["text_primary"],
+                        border_width=1,
+                        border_color=COLORS["border"],
                         font=FONTS["small"],
                         command=lambda cmd=app["uninstall"]: subprocess.Popen(cmd, shell=True),
                     ).pack(side="right", padx=12, pady=6)
@@ -1185,7 +1282,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             fg_color=COLORS["bg_card_alt"],
             corner_radius=12,
             border_width=1,
-            border_color=COLORS["red_primary"],
+            border_color=COLORS["accent_primary"],
         )
         boost_card.pack(fill="x", pady=(0, 14))
         top_b = ctk.CTkFrame(boost_card, fg_color="transparent")
@@ -1193,18 +1290,19 @@ class NeitanOtimizadorApp(ctk.CTk):
 
         left_b = ctk.CTkFrame(top_b, fg_color="transparent")
         left_b.pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(left_b, text="🔥 SESSÃO GAME BOOST INSTANTÂNEO", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x")
+        ctk.CTkLabel(left_b, text="🔥 SESSÃO GAME BOOST INSTANTÂNEO", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x")
         ctk.CTkLabel(left_b, text="Suspende apps pesados em segundo plano e limpa a Memória RAM antes da partida", font=FONTS["title_md"], text_color=COLORS["text_primary"], anchor="w").pack(fill="x", pady=(2, 4))
         ctk.CTkLabel(left_b, text="Encerra processos ociosos (OneDrive, Widgets, GameBar, Cortana) e executa EmptyWorkingSet em todos os processos.", font=FONTS["small"], text_color=COLORS["text_secondary"], anchor="w").pack(fill="x")
 
         ctk.CTkButton(
             top_b,
             text="🚀 Ativar Game Boost Agora",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
             font=FONTS["body_bold"],
             height=40,
-            width=210,
+            width=220,
             command=self._run_game_boost_ui,
         ).pack(side="right", padx=(12, 0))
 
@@ -1215,9 +1313,11 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             head_row,
             text="⚡ Aplicar Todos os Ajustes Gaming",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
-            height=30,
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
+            font=FONTS["body_bold"],
+            height=34,
             command=self._apply_all_gaming_ui,
         ).pack(side="right")
 
@@ -1227,17 +1327,21 @@ class NeitanOtimizadorApp(ctk.CTk):
             row.pack(fill="x", pady=4)
             info = ctk.CTkFrame(row, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=16, pady=12)
-            ctk.CTkLabel(info, text=gt["kicker"], font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x")
+            ctk.CTkLabel(info, text=gt["kicker"], font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x")
             ctk.CTkLabel(info, text=gt["name"], font=FONTS["title_sm"], text_color=COLORS["text_primary"], anchor="w").pack(fill="x")
             ctk.CTkLabel(info, text=gt["desc"], font=FONTS["small"], text_color=COLORS["text_secondary"], anchor="w").pack(fill="x")
 
             ctk.CTkButton(
                 row,
                 text="✓ Ativo (Reverter)" if is_on else "Ativar Ajuste",
-                width=145,
+                width=155,
                 height=34,
-                fg_color=COLORS["ok_bg"] if is_on else COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["ok_bg"] if is_on else COLORS["accent_primary"],
+                hover_color=COLORS["ok_hover"] if is_on else COLORS["accent_hover"],
+                text_color=COLORS["ok_text"] if is_on else COLORS["accent_text"],
+                border_width=1 if is_on else 0,
+                border_color=COLORS["ok"],
+                font=FONTS["body_bold"],
                 command=lambda gid=gt["id"], st=not is_on: self._toggle_gaming_ui(gid, st),
             ).pack(side="right", padx=16, pady=12)
 
@@ -1260,7 +1364,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 fg_color=COLORS["bg_card"],
                 corner_radius=10,
                 border_width=1,
-                border_color=COLORS["red_border"] if lib["installed"] else COLORS["border"],
+                border_color=COLORS["accent_border"] if lib["installed"] else COLORS["border"],
             )
             lcard.grid(row=0, column=idx, padx=4, sticky="nsew")
             ctk.CTkLabel(lcard, text=lib["name"], font=FONTS["title_sm"], text_color=COLORS["text_primary"], anchor="w").pack(fill="x", padx=12, pady=(12, 2))
@@ -1289,6 +1393,18 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.show_page("jogos")
 
     # =========================================================================
+    # 5B. PÁGINA: PROSETTINGS CS2 (TOP 5 MUNDO & FURIA)
+    # =========================================================================
+    def _build_prosettings_page(self) -> None:
+        self._prosettings_page_widget = ProSettingsCS2Page(
+            self.page_scroll,
+            notify=self.notify,
+            initial_group=self._prosettings_group,
+            initial_slug=self._prosettings_slug,
+        )
+        self._prosettings_page_widget.pack(fill="both", expand=True)
+
+    # =========================================================================
     # 6. PÁGINA: REDE & PING GAMER
     # =========================================================================
     def _build_rede_page(self) -> None:
@@ -1301,7 +1417,7 @@ class NeitanOtimizadorApp(ctk.CTk):
         ).pack(fill="x", pady=(0, 12))
 
         net_info = get_network_overview()
-        conn_bar = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border_red"])
+        conn_bar = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border_accent"])
         conn_bar.pack(fill="x", pady=(0, 12))
         ctk.CTkLabel(
             conn_bar,
@@ -1313,11 +1429,13 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             conn_bar,
             text="🔄 Resetar Rede (Flush DNS + Winsock)",
-            fg_color=COLORS["red_dark"],
-            hover_color=COLORS["red_primary"],
+            fg_color=COLORS["accent_dark"],
+            hover_color=COLORS["warn_hover"],
+            text_color=COLORS["badge_text"],
             border_width=1,
-            border_color=COLORS["red_primary"],
-            height=32,
+            border_color=COLORS["accent_primary"],
+            font=FONTS["body_bold"],
+            height=34,
             command=self._handle_winsock_reset,
         ).pack(side="right", padx=16, pady=10)
 
@@ -1330,30 +1448,36 @@ class NeitanOtimizadorApp(ctk.CTk):
         # Card Benchmark DNS
         dns_card = ctk.CTkFrame(test_grid, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border"])
         dns_card.grid(row=0, column=0, padx=(0, 6), sticky="nsew")
-        ctk.CTkLabel(dns_card, text="BENCHMARK DE SERVIDORES DNS", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+        ctk.CTkLabel(dns_card, text="BENCHMARK DE SERVIDORES DNS", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 4))
         self.dns_res_frame = ctk.CTkFrame(dns_card, fg_color="transparent")
         self.dns_res_frame.pack(fill="x", padx=16, pady=6)
         ctk.CTkLabel(self.dns_res_frame, text="Clique abaixo para medir a latência dos servidores DNS.", font=FONTS["small"], text_color=COLORS["text_secondary"]).pack(anchor="w")
         ctk.CTkButton(
             dns_card,
             text="⚡ Testar Velocidade DNS",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
+            font=FONTS["body_bold"],
+            height=36,
             command=self._run_dns_bench_ui,
         ).pack(fill="x", padx=16, pady=(6, 14))
 
         # Card Teste de Estabilidade (Jitter & Perda)
         stab_card = ctk.CTkFrame(test_grid, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border"])
         stab_card.grid(row=0, column=1, padx=(6, 0), sticky="nsew")
-        ctk.CTkLabel(stab_card, text="TESTE DE ESTABILIDADE (PING, JITTER & PERDA)", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 4))
+        ctk.CTkLabel(stab_card, text="TESTE DE ESTABILIDADE (PING, JITTER & PERDA)", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=16, pady=(14, 4))
         self.stab_res_frame = ctk.CTkFrame(stab_card, fg_color="transparent")
         self.stab_res_frame.pack(fill="x", padx=16, pady=6)
         ctk.CTkLabel(self.stab_res_frame, text="Analisa oscilação (jitter) e perda de pacotes em tempo real.", font=FONTS["small"], text_color=COLORS["text_secondary"]).pack(anchor="w")
         ctk.CTkButton(
             stab_card,
             text="📡 Medir Estabilidade e Jitter",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
+            font=FONTS["body_bold"],
+            height=36,
             command=self._run_stability_ui,
         ).pack(fill="x", padx=16, pady=(6, 14))
 
@@ -1378,18 +1502,22 @@ class NeitanOtimizadorApp(ctk.CTk):
 
             ctk.CTkButton(
                 row,
-                text="Desfazer" if applied else "Aplicar Ajuste",
-                width=130,
+                text="✓ Desfazer" if applied else "Aplicar Ajuste",
+                width=140,
                 height=34,
-                fg_color=COLORS["bg_surface"] if applied else COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["ok_bg"] if applied else COLORS["accent_primary"],
+                hover_color=COLORS["ok_hover"] if applied else COLORS["accent_hover"],
+                text_color=COLORS["ok_text"] if applied else COLORS["accent_text"],
+                border_width=1 if applied else 0,
+                border_color=COLORS["ok"],
+                font=FONTS["body_bold"],
                 command=lambda k=nt["key"], en=not applied: self._toggle_net_tweak(k, en),
             ).pack(side="right", padx=16, pady=12)
 
     def _run_dns_bench_ui(self) -> None:
         for w in self.dns_res_frame.winfo_children():
             w.destroy()
-        ctk.CTkLabel(self.dns_res_frame, text="⏳ Testando servidores DNS...", font=FONTS["small"]).pack(anchor="w")
+        ctk.CTkLabel(self.dns_res_frame, text="⏳ Testando servidores DNS...", font=FONTS["small"], text_color=COLORS["text_secondary"]).pack(anchor="w")
 
         def _bg():
             rows = run_dns_benchmark()
@@ -1416,7 +1544,7 @@ class NeitanOtimizadorApp(ctk.CTk):
     def _run_stability_ui(self) -> None:
         for w in self.stab_res_frame.winfo_children():
             w.destroy()
-        ctk.CTkLabel(self.stab_res_frame, text="⏳ Disparando pacotes de teste...", font=FONTS["small"]).pack(anchor="w")
+        ctk.CTkLabel(self.stab_res_frame, text="⏳ Disparando pacotes de teste...", font=FONTS["small"], text_color=COLORS["text_secondary"]).pack(anchor="w")
 
         def _bg():
             data = run_stability_test()
@@ -1474,7 +1602,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             fg_color=COLORS["bg_card_alt"],
             corner_radius=12,
             border_width=1,
-            border_color=COLORS["red_primary"],
+            border_color=COLORS["accent_primary"],
         )
         batch_card.pack(fill="x", pady=(0, 14))
         b_row = ctk.CTkFrame(batch_card, fg_color="transparent")
@@ -1489,17 +1617,22 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             b_row,
             text="Reverter Todos",
-            fg_color=COLORS["bg_surface"],
-            hover_color=COLORS["bg_card_hover"],
-            width=120,
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
+            border_width=1,
+            border_color=COLORS["border"],
+            font=FONTS["body_bold"],
+            width=130,
             command=lambda: self._apply_privacy_batch(False),
         ).pack(side="right", padx=(8, 0))
 
         ctk.CTkButton(
             b_row,
             text="⚡ Blindar Privacidade Agora",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
             font=FONTS["body_bold"],
             command=lambda: self._apply_privacy_batch(True),
         ).pack(side="right")
@@ -1516,10 +1649,14 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 row,
                 text="✓ Protegido (Reverter)" if is_on else "Bloquear Coleta",
-                width=155,
+                width=165,
                 height=34,
-                fg_color=COLORS["ok_bg"] if is_on else COLORS["red_primary"],
-                hover_color=COLORS["red_hover"],
+                fg_color=COLORS["ok_bg"] if is_on else COLORS["accent_primary"],
+                hover_color=COLORS["ok_hover"] if is_on else COLORS["accent_hover"],
+                text_color=COLORS["ok_text"] if is_on else COLORS["accent_text"],
+                border_width=1 if is_on else 0,
+                border_color=COLORS["ok"],
+                font=FONTS["body_bold"],
                 command=lambda pid=item["id"], st=not is_on: self._toggle_privacy_single(pid, st),
             ).pack(side="right", padx=16, pady=12)
 
@@ -1540,22 +1677,74 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.show_page("privacidade")
 
     # =========================================================================
-    # 8. PÁGINA: ATUALIZAÇÕES (WINGET) & WINSAT SCORE
+    # 8. PÁGINA: ATUALIZAÇÕES (GITHUB AUTO-UPDATER, WINGET & WINSAT SCORE)
     # =========================================================================
     def _build_atualizacoes_page(self) -> None:
         PageHeader(
             self.page_scroll,
             icon_text="🔄",
-            kicker="Gerenciador de Pacotes Winget & Índice de Experiência do Windows",
-            title="Atualizações de Programas & WinSAT",
-            subtitle="Verifique programas desatualizados via Winget oficial e consulte a nota de hardware do seu PC.",
+            kicker="Auto-Updater GitHub · Winget · Índice WinSAT",
+            title="Atualizações do App, Programas & WinSAT",
+            subtitle=f"Conectado ao repositório oficial github.com/{GITHUB_REPO} para verificar novas versões automaticamente.",
         ).pack(fill="x", pady=(0, 12))
+
+        # Card Auto-Updater do NeitanOtimizador (GitHub Releases)
+        gh_card = ctk.CTkFrame(
+            self.page_scroll,
+            fg_color=COLORS["bg_card_alt"],
+            corner_radius=12,
+            border_width=1,
+            border_color=COLORS["accent_primary"],
+        )
+        gh_card.pack(fill="x", pady=(0, 14))
+        gh_row = ctk.CTkFrame(gh_card, fg_color="transparent")
+        gh_row.pack(fill="x", padx=18, pady=14)
+
+        gh_left = ctk.CTkFrame(gh_row, fg_color="transparent")
+        gh_left.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(
+            gh_left,
+            text=f"🔥 AUTO-UPDATER OFICIAL GITHUB ({GITHUB_REPO})",
+            font=FONTS["kicker"],
+            text_color=COLORS["accent_bright"],
+            anchor="w",
+        ).pack(fill="x")
+        self.gh_status_lbl = ctk.CTkLabel(
+            gh_left,
+            text=f"Versão instalada: v{APP_VERSION} · Clique ao lado para verificar se há atualização no GitHub.",
+            font=FONTS["title_sm"],
+            text_color=COLORS["text_primary"],
+            anchor="w",
+        )
+        self.gh_status_lbl.pack(fill="x", pady=(2, 0))
+
+        ctk.CTkButton(
+            gh_row,
+            text="🌐 Abrir GitHub Releases",
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
+            border_width=1,
+            border_color=COLORS["accent_border"],
+            font=FONTS["body_bold"],
+            command=lambda: open_github_release_page(GITHUB_RELEASES_URL),
+        ).pack(side="right", padx=(8, 0))
+
+        ctk.CTkButton(
+            gh_row,
+            text="🔍 Verificar Atualização do App",
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
+            font=FONTS["body_bold"],
+            command=self._check_gh_update_ui,
+        ).pack(side="right")
 
         # Card WinSAT Score
         winsat = get_winsat_scores()
-        ws_card = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border_red"])
+        ws_card = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["border_accent"])
         ws_card.pack(fill="x", pady=(0, 14))
-        ctk.CTkLabel(ws_card, text="ÍNDICE DE EXPERIÊNCIA DO WINDOWS (WINSAT SCORE · ESCALA 1.0 A 9.9)", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=18, pady=(14, 6))
+        ctk.CTkLabel(ws_card, text="ÍNDICE DE EXPERIÊNCIA DO WINDOWS (WINSAT SCORE · ESCALA 1.0 A 9.9)", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=18, pady=(14, 6))
 
         scores_row = ctk.CTkFrame(ws_card, fg_color="transparent")
         scores_row.pack(fill="x", padx=18, pady=(0, 14))
@@ -1576,7 +1765,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 b,
                 text=f"{val:.1f}" if winsat["evaluated"] else "N/A",
                 font=FONTS["mono_lg"],
-                text_color=COLORS["red_bright"] if idx == 0 else COLORS["text_primary"],
+                text_color=COLORS["accent_bright"] if idx == 0 else COLORS["text_primary"],
             ).pack(pady=(0, 8))
 
         # Card Winget Updates
@@ -1593,25 +1782,61 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             top_wg,
             text="⚡ Atualizar Todos Silenciosamente",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
+            font=FONTS["body_bold"],
             command=self._upgrade_all_winget_ui,
         ).pack(side="right", padx=(8, 0))
 
         ctk.CTkButton(
             top_wg,
             text="🔍 Buscar Atualizações",
-            fg_color=COLORS["bg_surface"],
-            hover_color=COLORS["bg_card_hover"],
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
             border_width=1,
-            border_color=COLORS["red_border"],
+            border_color=COLORS["accent_border"],
+            font=FONTS["body_bold"],
             command=self._scan_winget_ui,
         ).pack(side="right")
+
+    def _check_gh_update_ui(self) -> None:
+        if hasattr(self, "gh_status_lbl") and self.gh_status_lbl.winfo_exists():
+            self.gh_status_lbl.configure(text="⏳ Consultando GitHub Releases (natanpfarias635-dotcom/NeitanOtimizador)...")
+
+        def _bg():
+            res = check_github_app_update()
+            self.after(0, lambda: self._on_gh_update_checked(res))
+
+        threading.Thread(target=_bg, daemon=True).start()
+
+    def _on_gh_update_checked(self, res: Dict) -> None:
+        if not hasattr(self, "gh_status_lbl") or not self.gh_status_lbl.winfo_exists():
+            return
+        if not res.get("success"):
+            self.gh_status_lbl.configure(
+                text=f"⚠ Não foi possível consultar o GitHub agora ({res.get('error')}).",
+                text_color=COLORS["warn"],
+            )
+            return
+        if res.get("update_available"):
+            self.gh_status_lbl.configure(
+                text=f"🔥 Nova versão disponível no GitHub: v{res.get('latest_version')}! Abrindo página de download...",
+                text_color=COLORS["ok"],
+            )
+            open_github_release_page(res.get("download_url", GITHUB_RELEASES_URL))
+        else:
+            note = res.get("note", "")
+            self.gh_status_lbl.configure(
+                text=f"✓ Você já está na versão mais recente (v{res.get('current_version')}). {note}",
+                text_color=COLORS["ok"],
+            )
 
     def _scan_winget_ui(self) -> None:
         for w in self.wg_list_frame.winfo_children():
             w.destroy()
-        ctk.CTkLabel(self.wg_list_frame, text="⏳ Consultando repositório Winget...", font=FONTS["body"]).pack(anchor="w")
+        ctk.CTkLabel(self.wg_list_frame, text="⏳ Consultando repositório Winget...", font=FONTS["body"], text_color=COLORS["text_secondary"]).pack(anchor="w")
 
         def _bg():
             apps = check_winget_updates()
@@ -1625,13 +1850,13 @@ class NeitanOtimizadorApp(ctk.CTk):
         for w in self.wg_list_frame.winfo_children():
             w.destroy()
         if not apps:
-            ctk.CTkLabel(self.wg_list_frame, text="✓ Todos os programas compatíveis estão atualizados (ou nenhum pacote pendente).", text_color=COLORS["ok"]).pack(anchor="w")
+            ctk.CTkLabel(self.wg_list_frame, text="✓ Todos os programas compatíveis estão atualizados (ou nenhum pacote pendente).", font=FONTS["body"], text_color=COLORS["ok"]).pack(anchor="w")
             return
         for a in apps:
             r = ctk.CTkFrame(self.wg_list_frame, fg_color=COLORS["bg_surface"], corner_radius=8)
             r.pack(fill="x", pady=3)
             ctk.CTkLabel(r, text=a["name"], font=FONTS["body_bold"], text_color=COLORS["text_primary"], anchor="w").pack(side="left", padx=12, pady=6)
-            ctk.CTkLabel(r, text=f"{a['current']}  →  {a['available']}", font=FONTS["mono"], text_color=COLORS["red_bright"]).pack(side="right", padx=12)
+            ctk.CTkLabel(r, text=f"{a['current']}  →  {a['available']}", font=FONTS["mono"], text_color=COLORS["accent_bright"]).pack(side="right", padx=12)
 
     def _upgrade_all_winget_ui(self) -> None:
         self.notify("⏳ Atualizando programas em segundo plano via Winget...", "info")
@@ -1660,9 +1885,9 @@ class NeitanOtimizadorApp(ctk.CTk):
             subtitle="Programe limpezas ou aplicação de perfis sem limites de agendamentos.",
         ).pack(fill="x", pady=(0, 12))
 
-        form_card = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["red_border"])
+        form_card = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card"], corner_radius=12, border_width=1, border_color=COLORS["accent_border"])
         form_card.pack(fill="x", pady=(0, 14))
-        ctk.CTkLabel(form_card, text="CRIAR NOVO AGENDAMENTO AUTOMÁTICO", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", padx=18, pady=(14, 8))
+        ctk.CTkLabel(form_card, text="CRIAR NOVO AGENDAMENTO AUTOMÁTICO", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", padx=18, pady=(14, 8))
 
         controls = ctk.CTkFrame(form_card, fg_color="transparent")
         controls.pack(fill="x", padx=18, pady=(0, 14))
@@ -1673,8 +1898,14 @@ class NeitanOtimizadorApp(ctk.CTk):
             values=["Limpeza Completa", "Perfil Gamer Competitivo", "Boost de Memória RAM", "Diagnóstico de Rede"],
             variable=self.sched_job_var,
             fg_color=COLORS["bg_surface"],
-            button_color=COLORS["red_primary"],
-            width=220,
+            button_color=COLORS["dropdown_btn"],
+            button_hover_color=COLORS["dropdown_btn_hover"],
+            text_color=COLORS["text_primary"],
+            dropdown_fg_color=COLORS["bg_card"],
+            dropdown_hover_color=COLORS["bg_card_hover"],
+            dropdown_text_color=COLORS["text_primary"],
+            font=FONTS["body"],
+            width=230,
         ).pack(side="left", padx=(0, 10))
 
         self.sched_rec_var = ctk.StringVar(value="Semanal")
@@ -1683,15 +1914,25 @@ class NeitanOtimizadorApp(ctk.CTk):
             values=["Diário", "Semanal", "Mensal", "A cada 6 horas"],
             variable=self.sched_rec_var,
             fg_color=COLORS["bg_surface"],
-            button_color=COLORS["red_primary"],
-            width=150,
+            button_color=COLORS["dropdown_btn"],
+            button_hover_color=COLORS["dropdown_btn_hover"],
+            text_color=COLORS["text_primary"],
+            dropdown_fg_color=COLORS["bg_card"],
+            dropdown_hover_color=COLORS["bg_card_hover"],
+            dropdown_text_color=COLORS["text_primary"],
+            font=FONTS["body"],
+            width=160,
         ).pack(side="left", padx=(0, 10))
 
         self.sched_time_entry = ctk.CTkEntry(
             controls,
             placeholder_text="03:00",
-            width=90,
+            width=95,
             fg_color=COLORS["bg_surface"],
+            border_color=COLORS["border"],
+            text_color=COLORS["text_primary"],
+            placeholder_text_color=COLORS["text_muted"],
+            font=FONTS["body"],
         )
         self.sched_time_entry.insert(0, "03:00")
         self.sched_time_entry.pack(side="left", padx=(0, 10))
@@ -1699,8 +1940,9 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             controls,
             text="＋ Salvar Agendamento",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
             font=FONTS["body_bold"],
             command=self._save_schedule_ui,
         ).pack(side="right")
@@ -1720,10 +1962,14 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 row,
                 text="Remover",
-                width=90,
-                height=30,
+                width=96,
+                height=32,
                 fg_color=COLORS["bad_bg"],
-                hover_color=COLORS["bad"],
+                hover_color=COLORS["bad_hover"],
+                text_color=COLORS["bad_text"],
+                border_width=1,
+                border_color=COLORS["bad"],
+                font=FONTS["small"],
                 command=lambda sid=s["id"]: self._delete_schedule_ui(sid),
             ).pack(side="right", padx=16, pady=10)
 
@@ -1751,7 +1997,7 @@ class NeitanOtimizadorApp(ctk.CTk):
         ).pack(fill="x", pady=(0, 12))
 
         # Barra de Ponto de Restauração
-        rp_card = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card_alt"], corner_radius=12, border_width=1, border_color=COLORS["red_primary"])
+        rp_card = ctk.CTkFrame(self.page_scroll, fg_color=COLORS["bg_card_alt"], corner_radius=12, border_width=1, border_color=COLORS["accent_primary"])
         rp_card.pack(fill="x", pady=(0, 14))
         rp_row = ctk.CTkFrame(rp_card, fg_color="transparent")
         rp_row.pack(fill="x", padx=18, pady=14)
@@ -1765,10 +2011,11 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             rp_row,
             text="📂 Abrir Restauração (rstrui)",
-            fg_color=COLORS["bg_surface"],
-            hover_color=COLORS["bg_card_hover"],
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
             border_width=1,
-            border_color=COLORS["red_border"],
+            border_color=COLORS["accent_border"],
             font=FONTS["body_bold"],
             command=open_windows_restore_ui,
         ).pack(side="right", padx=(8, 0))
@@ -1776,8 +2023,9 @@ class NeitanOtimizadorApp(ctk.CTk):
         ctk.CTkButton(
             rp_row,
             text="🛡️ Criar Ponto de Restauração Agora",
-            fg_color=COLORS["red_primary"],
-            hover_color=COLORS["red_hover"],
+            fg_color=COLORS["accent_primary"],
+            hover_color=COLORS["accent_hover"],
+            text_color=COLORS["accent_text"],
             font=FONTS["body_bold"],
             command=self._create_rp_ui,
         ).pack(side="right")
@@ -1789,7 +2037,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 self.page_scroll,
                 text="PONTOS DE RESTAURAÇÃO DO WINDOWS SALVOS NO DISCO (SYSTEM VOLUME INFORMATION)",
                 font=FONTS["kicker"],
-                text_color=COLORS["red_bright"],
+                text_color=COLORS["accent_bright"],
                 anchor="w",
             ).pack(fill="x", pady=(0, 6))
             for pt in points[:8]:
@@ -1803,7 +2051,7 @@ class NeitanOtimizadorApp(ctk.CTk):
                 ).pack(side="left", padx=14, pady=8)
 
         # Sessões Aplicadas (Reversíveis)
-        ctk.CTkLabel(self.page_scroll, text="SESSÕES DE PERFIS APLICADOS (REVERSÃO EM 1 CLIQUE)", font=FONTS["kicker"], text_color=COLORS["red_bright"], anchor="w").pack(fill="x", pady=(4, 6))
+        ctk.CTkLabel(self.page_scroll, text="SESSÕES DE PERFIS APLICADOS (REVERSÃO EM 1 CLIQUE)", font=FONTS["kicker"], text_color=COLORS["accent_bright"], anchor="w").pack(fill="x", pady=(4, 6))
         sessions = logger.get_sessions()
         if not sessions:
             ctk.CTkLabel(self.page_scroll, text="Nenhuma sessão de perfil aplicada ainda.", font=FONTS["small"], text_color=COLORS["text_secondary"], anchor="w").pack(fill="x", pady=(0, 10))
@@ -1819,24 +2067,31 @@ class NeitanOtimizadorApp(ctk.CTk):
             ctk.CTkButton(
                 srow,
                 text="↩ Reverter Sessão",
-                width=130,
-                height=30,
+                width=145,
+                height=32,
                 fg_color=COLORS["warn_bg"],
-                hover_color=COLORS["warn"],
-                text_color=COLORS["text_primary"],
+                hover_color=COLORS["warn_hover"],
+                text_color=COLORS["warn_text"],
+                border_width=1,
+                border_color=COLORS["accent_border"],
+                font=FONTS["small"],
                 command=lambda sid=sess["sessionId"]: self._revert_session_ui(sid),
             ).pack(side="right", padx=16, pady=8)
 
         # Registro de Auditoria (Action Logs)
         log_head = ctk.CTkFrame(self.page_scroll, fg_color="transparent")
         log_head.pack(fill="x", pady=(14, 6))
-        ctk.CTkLabel(log_head, text="REGISTRO DE ATIVIDADES E AUDITORIA (LOGS)", font=FONTS["kicker"], text_color=COLORS["red_bright"]).pack(side="left")
+        ctk.CTkLabel(log_head, text="REGISTRO DE ATIVIDADES E AUDITORIA (LOGS)", font=FONTS["kicker"], text_color=COLORS["accent_bright"]).pack(side="left")
         ctk.CTkButton(
             log_head,
             text="Abrir Pasta de Logs",
-            height=28,
-            fg_color=COLORS["bg_surface"],
-            hover_color=COLORS["bg_card_hover"],
+            height=30,
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["text_primary"],
+            border_width=1,
+            border_color=COLORS["border"],
+            font=FONTS["small"],
             command=lambda: os.startfile(str(logger.base_dir)),
         ).pack(side="right")
 

@@ -1,0 +1,25 @@
+# Ambiente virtual e cache Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Diretórios de build do PyInstaller
+build/
+build_uac/
+dist/
+
+# Executáveis locais / backups antigos (o pacote de distribuição vai no .zip)
+*.exe
+*.exe.old*
+NeitanOtimizador.old*.exe
+
+# Logs, backups e estado pessoal de execução na máquina local
+data/action_logs.json
+data/applied_state.json
+data/sessions.json
+data/schedules.json
+data/cs2_prosettings_state.json
+data/cs2_backups/
+data/cs2_downloads/

@@ -3,11 +3,66 @@
 NeitanOtimizador - Atualizações (Winget), Pontos de Restauração e Agendador de Tarefas
 """
 
+import json
 import subprocess
+import urllib.request
+import webbrowser
 from datetime import datetime
 from typing import Any, Dict, List
 
 from src.core.logger import logger
+from src.theme import APP_VERSION, GITHUB_API_LATEST, GITHUB_RELEASES_URL
+
+
+def check_github_app_update() -> Dict[str, Any]:
+    """Consulta a API oficial do GitHub Releases para verificar se há nova versão do NeitanOtimizador."""
+    try:
+        req = urllib.request.Request(
+            GITHUB_API_LATEST,
+            headers={"User-Agent": f"NeitanOtimizador/{APP_VERSION}", "Accept": "application/vnd.github+json"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+
+        tag_name = str(data.get("tag_name", "")).strip()
+        clean_latest = tag_name.lstrip("vV").strip()
+        clean_current = APP_VERSION.lstrip("vV").split()[0].strip()
+
+        download_url = GITHUB_RELEASES_URL
+        for asset in data.get("assets", []):
+            dl = asset.get("browser_download_url", "")
+            if dl.endswith(".zip") or dl.endswith(".exe"):
+                download_url = dl
+                break
+
+        is_newer = bool(clean_latest and clean_latest != clean_current)
+        return {
+            "success": True,
+            "update_available": is_newer,
+            "current_version": clean_current,
+            "latest_version": clean_latest or clean_current,
+            "tag_name": tag_name or f"v{clean_current}",
+            "download_url": download_url,
+            "html_url": data.get("html_url", GITHUB_RELEASES_URL),
+            "published_at": str(data.get("published_at", ""))[:10],
+        }
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {
+                "success": True,
+                "update_available": False,
+                "current_version": APP_VERSION,
+                "latest_version": APP_VERSION,
+                "download_url": GITHUB_RELEASES_URL,
+                "note": "Repositório conectado (aguardando primeira Release publicada).",
+            }
+        return {"success": False, "error": f"HTTP {e.code}"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def open_github_release_page(url: str = "") -> None:
+    webbrowser.open(url or GITHUB_RELEASES_URL)
 
 
 def _run_hidden(cmd: List[str], timeout: int = 25) -> subprocess.CompletedProcess:
