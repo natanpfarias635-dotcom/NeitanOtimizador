@@ -32,7 +32,7 @@ if not exist ".git" (
 set /p MSG="Digite a descricao da atualizacao (Enter para padrao): "
 if "%MSG%"=="" set MSG="Atualizacao automatica do NeitanOtimizador PRO"
 
-set /p TAG="Digite a tag da nova versao (ex: v2.1.1) ou Enter para apenas atualizar codigo: "
+set /p TAG="Digite a tag da nova versao (ex: v2.2.1) ou Enter para apenas atualizar codigo: "
 
 echo.
 echo [*] Enviando arquivos atualizados para https://github.com/natanpfarias635-dotcom/NeitanOtimizador ...

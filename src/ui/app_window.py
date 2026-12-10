@@ -7,6 +7,7 @@ Todas as funções do modelo OtimizePC 100% desbloqueadas.
 import os
 import subprocess
 import threading
+from tkinter import messagebox
 from typing import Dict
 import customtkinter as ctk
 
@@ -71,10 +72,12 @@ from src.core.profiles_engine import (
     run_one_click_wizard,
 )
 from src.core.updates_scheduler import (
+    apply_staged_update_and_restart,
     check_github_app_update,
     check_winget_updates,
     create_restore_point,
     delete_schedule,
+    download_and_prepare_update,
     get_schedules,
     list_restore_points,
     open_github_release_page,
@@ -124,6 +127,8 @@ class NeitanOtimizadorApp(ctk.CTk):
         self.current_page = "painel"
         self._prosettings_group = "top5"
         self._prosettings_slug = ""
+        self._latest_update_info: Dict = {}
+        self._updating_app: bool = False
 
         self._build_layout()
         self.show_page("painel")
@@ -339,11 +344,12 @@ class NeitanOtimizadorApp(ctk.CTk):
     def _load_hardware_bg(self) -> None:
         self.hw_info = get_hardware_summary()
         upd = check_github_app_update()
+        self._latest_update_info = upd
         if upd.get("success") and upd.get("update_available"):
             self.after(
                 0,
-                lambda: self.notify(
-                    f"🔥 Nova versão v{upd.get('latest_version')} disponível no GitHub! Acesse a aba 'Atualizações' para baixar.",
+                lambda u=upd: self.notify(
+                    f"🔥 Nova versão v{u.get('latest_version')} disponível no GitHub! Acesse 'Atualizações' para atualizar em 1 clique.",
                     "info",
                 ),
             )
@@ -1688,7 +1694,7 @@ class NeitanOtimizadorApp(ctk.CTk):
             subtitle=f"Conectado ao repositório oficial github.com/{GITHUB_REPO} para verificar novas versões automaticamente.",
         ).pack(fill="x", pady=(0, 12))
 
-        # Card Auto-Updater do NeitanOtimizador (GitHub Releases)
+        # Card Auto-Updater do NeitanOtimizador (GitHub Releases — 1 Clique)
         gh_card = ctk.CTkFrame(
             self.page_scroll,
             fg_color=COLORS["bg_card_alt"],
@@ -1704,41 +1710,90 @@ class NeitanOtimizadorApp(ctk.CTk):
         gh_left.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
             gh_left,
-            text=f"🔥 AUTO-UPDATER OFICIAL GITHUB ({GITHUB_REPO})",
+            text=f"🔥 AUTO-UPDATER 1-CLIQUE GITHUB ({GITHUB_REPO})",
             font=FONTS["kicker"],
             text_color=COLORS["accent_bright"],
             anchor="w",
         ).pack(fill="x")
+
+        cached_upd = self._latest_update_info
+        has_pending = bool(cached_upd.get("success") and cached_upd.get("update_available"))
+        initial_gh_txt = (
+            f"🔥 Nova versão disponível: v{cached_upd.get('latest_version')} (instalada: v{APP_VERSION}) · Pronta para atualizar em 1 clique!"
+            if has_pending
+            else f"Versão instalada: v{APP_VERSION} · Clique ao lado para verificar e instalar atualizações direto do GitHub."
+        )
         self.gh_status_lbl = ctk.CTkLabel(
             gh_left,
-            text=f"Versão instalada: v{APP_VERSION} · Clique ao lado para verificar se há atualização no GitHub.",
+            text=initial_gh_txt,
             font=FONTS["title_sm"],
-            text_color=COLORS["text_primary"],
+            text_color=COLORS["ok"] if has_pending else COLORS["text_primary"],
             anchor="w",
         )
         self.gh_status_lbl.pack(fill="x", pady=(2, 0))
 
+        self.gh_btns_frame = ctk.CTkFrame(gh_row, fg_color="transparent")
+        self.gh_btns_frame.pack(side="right", padx=(10, 0))
+
         ctk.CTkButton(
-            gh_row,
-            text="🌐 Abrir GitHub Releases",
+            self.gh_btns_frame,
+            text="🌐 Releases",
+            width=110,
             fg_color=COLORS["btn_secondary"],
             hover_color=COLORS["btn_secondary_hover"],
             text_color=COLORS["text_primary"],
             border_width=1,
-            border_color=COLORS["accent_border"],
+            border_color=COLORS["border"],
             font=FONTS["body_bold"],
             command=lambda: open_github_release_page(GITHUB_RELEASES_URL),
         ).pack(side="right", padx=(8, 0))
 
-        ctk.CTkButton(
-            gh_row,
-            text="🔍 Verificar Atualização do App",
+        self.gh_check_btn = ctk.CTkButton(
+            self.gh_btns_frame,
+            text="🔍 Verificar Atualização",
+            fg_color=COLORS["btn_secondary"] if has_pending else COLORS["accent_primary"],
+            hover_color=COLORS["btn_secondary_hover"] if has_pending else COLORS["accent_hover"],
+            text_color=COLORS["text_primary"] if has_pending else COLORS["accent_text"],
+            text_color_disabled=COLORS["text_muted"] if has_pending else COLORS["accent_text_disabled"],
+            border_width=1 if has_pending else 0,
+            border_color=COLORS["accent_border"],
+            font=FONTS["body_bold"],
+            command=self._check_gh_update_ui,
+        )
+        self.gh_check_btn.pack(side="right")
+
+        self.gh_install_btn = ctk.CTkButton(
+            self.gh_btns_frame,
+            text=f"⚡ Atualizar para v{cached_upd.get('latest_version', '')}",
             fg_color=COLORS["accent_primary"],
             hover_color=COLORS["accent_hover"],
             text_color=COLORS["accent_text"],
+            text_color_disabled=COLORS["accent_text_disabled"],
             font=FONTS["body_bold"],
-            command=self._check_gh_update_ui,
-        ).pack(side="right")
+            command=self._start_auto_update_ui,
+        )
+        if has_pending and cached_upd.get("has_direct_asset"):
+            self.gh_install_btn.pack(side="right", padx=(0, 8))
+
+        # Barra de progresso do Auto-Updater (visível durante download/instalação)
+        self.gh_prog_frame = ctk.CTkFrame(gh_card, fg_color="transparent")
+        self.gh_prog_lbl = ctk.CTkLabel(
+            self.gh_prog_frame,
+            text="",
+            font=FONTS["small"],
+            text_color=COLORS["text_secondary"],
+            anchor="w",
+        )
+        self.gh_prog_lbl.pack(fill="x", padx=18, pady=(0, 4))
+        self.gh_prog_bar = ctk.CTkProgressBar(
+            self.gh_prog_frame,
+            height=9,
+            corner_radius=99,
+            fg_color=COLORS["bg_surface"],
+            progress_color=COLORS["accent_primary"],
+        )
+        self.gh_prog_bar.pack(fill="x", padx=18, pady=(0, 14))
+        self.gh_prog_bar.set(0.0)
 
         # Card WinSAT Score
         winsat = get_winsat_scores()
@@ -1802,8 +1857,15 @@ class NeitanOtimizadorApp(ctk.CTk):
         ).pack(side="right")
 
     def _check_gh_update_ui(self) -> None:
+        if self._updating_app:
+            return
         if hasattr(self, "gh_status_lbl") and self.gh_status_lbl.winfo_exists():
-            self.gh_status_lbl.configure(text="⏳ Consultando GitHub Releases (natanpfarias635-dotcom/NeitanOtimizador)...")
+            self.gh_status_lbl.configure(
+                text=f"⏳ Consultando GitHub Releases ({GITHUB_REPO})...",
+                text_color=COLORS["text_primary"],
+            )
+        if hasattr(self, "gh_check_btn") and self.gh_check_btn.winfo_exists():
+            self.gh_check_btn.configure(state="disabled")
 
         def _bg():
             res = check_github_app_update()
@@ -1812,6 +1874,9 @@ class NeitanOtimizadorApp(ctk.CTk):
         threading.Thread(target=_bg, daemon=True).start()
 
     def _on_gh_update_checked(self, res: Dict) -> None:
+        self._latest_update_info = res
+        if hasattr(self, "gh_check_btn") and self.gh_check_btn.winfo_exists():
+            self.gh_check_btn.configure(state="normal")
         if not hasattr(self, "gh_status_lbl") or not self.gh_status_lbl.winfo_exists():
             return
         if not res.get("success"):
@@ -1821,17 +1886,140 @@ class NeitanOtimizadorApp(ctk.CTk):
             )
             return
         if res.get("update_available"):
-            self.gh_status_lbl.configure(
-                text=f"🔥 Nova versão disponível no GitHub: v{res.get('latest_version')}! Abrindo página de download...",
-                text_color=COLORS["ok"],
-            )
-            open_github_release_page(res.get("download_url", GITHUB_RELEASES_URL))
+            latest = res.get("latest_version", "")
+            current = res.get("current_version", APP_VERSION)
+            if res.get("has_direct_asset"):
+                self.gh_status_lbl.configure(
+                    text=f"🔥 Nova versão disponível: v{latest} (atual: v{current}) — pronta para instalar em 1 clique!",
+                    text_color=COLORS["ok"],
+                )
+                if hasattr(self, "gh_install_btn") and self.gh_install_btn.winfo_exists():
+                    self.gh_install_btn.configure(text=f"⚡ Atualizar para v{latest}")
+                    self.gh_install_btn.pack(side="right", padx=(0, 8))
+                if hasattr(self, "gh_check_btn") and self.gh_check_btn.winfo_exists():
+                    self.gh_check_btn.configure(
+                        fg_color=COLORS["btn_secondary"],
+                        hover_color=COLORS["btn_secondary_hover"],
+                        text_color=COLORS["text_primary"],
+                        border_width=1,
+                    )
+                want_now = messagebox.askyesno(
+                    "Nova Versão Disponível — NeitanOtimizador",
+                    f"Uma nova versão foi encontrada no GitHub!\n\n"
+                    f"• Versão instalada: v{current}\n"
+                    f"• Nova versão: v{latest}\n"
+                    f"• Pacote: {res.get('asset_name')}\n\n"
+                    "Deseja baixar, instalar e reiniciar o NeitanOtimizador automaticamente agora?",
+                )
+                if want_now:
+                    self._start_auto_update_ui()
+            else:
+                self.gh_status_lbl.configure(
+                    text=f"🔥 Nova versão disponível no GitHub: v{latest}! Abrindo página da Release...",
+                    text_color=COLORS["ok"],
+                )
+                open_github_release_page(res.get("html_url", GITHUB_RELEASES_URL))
         else:
             note = res.get("note", "")
             self.gh_status_lbl.configure(
                 text=f"✓ Você já está na versão mais recente (v{res.get('current_version')}). {note}",
                 text_color=COLORS["ok"],
             )
+
+    def _start_auto_update_ui(self) -> None:
+        if self._updating_app:
+            return
+        info = self._latest_update_info or {}
+        dl_url = info.get("download_url", "")
+        asset_name = info.get("asset_name", "")
+        latest = info.get("latest_version", "")
+
+        if not info.get("has_direct_asset") or not dl_url:
+            open_github_release_page(info.get("html_url", GITHUB_RELEASES_URL))
+            return
+
+        self._updating_app = True
+        if hasattr(self, "gh_install_btn") and self.gh_install_btn.winfo_exists():
+            self.gh_install_btn.configure(state="disabled", text="⏳ Baixando...")
+        if hasattr(self, "gh_check_btn") and self.gh_check_btn.winfo_exists():
+            self.gh_check_btn.configure(state="disabled")
+        if hasattr(self, "gh_prog_frame") and self.gh_prog_frame.winfo_exists():
+            self.gh_prog_frame.pack(fill="x")
+            self.gh_prog_bar.set(0.02)
+            self.gh_prog_lbl.configure(text=f"⏳ Iniciando download de {asset_name}...")
+        self.notify(f"⏳ Baixando atualização v{latest} direto do GitHub...", "info")
+
+        def on_prog(ratio: float, msg: str) -> None:
+            def _ui() -> None:
+                if hasattr(self, "gh_prog_bar") and self.gh_prog_bar.winfo_exists():
+                    self.gh_prog_bar.set(max(0.0, min(1.0, ratio)))
+                if hasattr(self, "gh_prog_lbl") and self.gh_prog_lbl.winfo_exists():
+                    self.gh_prog_lbl.configure(text=f"⏳ {msg}")
+
+            self.after(0, _ui)
+
+        def _worker() -> None:
+            dl_res = download_and_prepare_update(dl_url, asset_name=asset_name, on_progress=on_prog)
+            if not dl_res.get("success"):
+                self.after(0, lambda r=dl_res: self._on_auto_update_error(r.get("error", "Falha no download.")))
+                return
+
+            apply_res = apply_staged_update_and_restart(dl_res["staged_exe"], version_label=latest)
+            if not apply_res.get("success"):
+                self.after(0, lambda r=apply_res: self._on_auto_update_error(r.get("error", "Falha ao aplicar atualização.")))
+                return
+
+            self.after(0, lambda r=apply_res: self._on_auto_update_ready(r, latest))
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_auto_update_error(self, error_msg: str) -> None:
+        self._updating_app = False
+        if hasattr(self, "gh_install_btn") and self.gh_install_btn.winfo_exists():
+            latest = (self._latest_update_info or {}).get("latest_version", "")
+            self.gh_install_btn.configure(state="normal", text=f"⚡ Atualizar para v{latest}")
+        if hasattr(self, "gh_check_btn") and self.gh_check_btn.winfo_exists():
+            self.gh_check_btn.configure(state="normal")
+        if hasattr(self, "gh_prog_frame") and self.gh_prog_frame.winfo_exists():
+            self.gh_prog_frame.pack_forget()
+        if hasattr(self, "gh_status_lbl") and self.gh_status_lbl.winfo_exists():
+            self.gh_status_lbl.configure(text=f"⚠ Falha na atualização automática: {error_msg}", text_color=COLORS["warn"])
+        self.notify(f"⚠ Falha no Auto-Updater: {error_msg}", "warn")
+
+    def _on_auto_update_ready(self, res: Dict, latest: str) -> None:
+        if hasattr(self, "gh_prog_bar") and self.gh_prog_bar.winfo_exists():
+            self.gh_prog_bar.set(1.0)
+        mode = res.get("mode")
+        if mode == "exe_restart":
+            if hasattr(self, "gh_prog_lbl") and self.gh_prog_lbl.winfo_exists():
+                self.gh_prog_lbl.configure(text=f"🚀 Atualização v{latest} pronta! Reiniciando aplicativo automaticamente...")
+            if hasattr(self, "gh_status_lbl") and self.gh_status_lbl.winfo_exists():
+                self.gh_status_lbl.configure(text=f"🚀 Instalando v{latest} e reiniciando...", text_color=COLORS["ok"])
+            self.notify(f"🚀 Reiniciando NeitanOtimizador para concluir atualização para v{latest}...", "ok")
+            self.after(500, self._exit_for_update)
+        else:
+            self._updating_app = False
+            if hasattr(self, "gh_prog_lbl") and self.gh_prog_lbl.winfo_exists():
+                self.gh_prog_lbl.configure(text=f"✓ Novo executável v{latest} salvo em: {res.get('target_exe')}")
+            if hasattr(self, "gh_status_lbl") and self.gh_status_lbl.winfo_exists():
+                self.gh_status_lbl.configure(text=f"✓ NeitanOtimizador.exe atualizado para v{latest}!", text_color=COLORS["ok"])
+            self.notify(f"✓ Novo NeitanOtimizador.exe (v{latest}) baixado e substituído com sucesso!", "ok")
+            if messagebox.askyesno(
+                "Atualização Concluída",
+                f"O novo NeitanOtimizador.exe (v{latest}) foi salvo em:\n{res.get('target_exe')}\n\nDeseja abrir a nova versão agora?",
+            ):
+                try:
+                    subprocess.Popen([res["target_exe"]])
+                    self.after(300, self._exit_for_update)
+                except Exception:
+                    pass
+
+    def _exit_for_update(self) -> None:
+        try:
+            self.quit()
+            self.destroy()
+        finally:
+            os._exit(0)
 
     def _scan_winget_ui(self) -> None:
         for w in self.wg_list_frame.winfo_children():

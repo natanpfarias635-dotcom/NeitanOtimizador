@@ -83,8 +83,8 @@ FONTS = {
 }
 
 APP_NAME = "NeitanOtimizador"
-APP_VERSION = "2.1.0"
-APP_VERSION_DISPLAY = "2.1.0 PRO"
+APP_VERSION = "2.2.0"
+APP_VERSION_DISPLAY = "2.2.0 PRO"
 GITHUB_REPO = "natanpfarias635-dotcom/NeitanOtimizador"
 GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO}"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
