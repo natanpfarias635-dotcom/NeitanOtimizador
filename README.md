@@ -2,7 +2,7 @@
   <img src="assets/neitan_logo.png" width="420" alt="NeitanOtimizador Logo Oficial"/>
 </p>
 
-# 🔥 NeitanOtimizador PRO v2.0
+# 🔥 NeitanOtimizador PRO v2.1
 
 ![Platform](https://img.shields.io/badge/Plataforma-Windows%2010%20%7C%2011-F59E0B?style=for-the-badge&logo=windows&logoColor=111114)
 ![Python](https://img.shields.io/badge/Python-3.12-141417?style=for-the-badge&logo=python&logoColor=FCD34D)
@@ -16,7 +16,7 @@
 
 Para baixar e usar imediatamente:
 1. Acesse a aba **[Releases](../../releases)** aqui no GitHub (ou baixe diretamente na raiz do repositório).
-2. Baixe o pacote **`NeitanOtimizador_PRO_v2.0.zip`**.
+2. Baixe o pacote **`NeitanOtimizador_PRO_v2.1.zip`**.
 3. Extraia e execute **`NeitanOtimizador.exe`** (ele já solicita privilégios de Administrador automaticamente).
 
 ---
